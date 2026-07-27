@@ -2,8 +2,6 @@
 
 > 将 Claude Code 的 JSONL 会话导入 Oh My Pi (omp)，并以原生方式继续对话。
 
-[English](#english) | 中文
-
 ## 简介
 
 `omp-resume-from-claude` 是一个 Oh My Pi 扩展插件，用于把 Claude Code 在本地保存的会话日志（JSONL）转换成 omp 原生的会话格式，并安装到 omp 的会话目录中，从而让你可以在 omp 里通过 `/resume` 命令无缝接续此前在 Claude Code 中进行的对话。
