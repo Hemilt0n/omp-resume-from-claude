@@ -69,6 +69,14 @@ function shortenCwd(cwd: string): string {
   return `${parts[0]}/…/${parts[parts.length - 1]}`;
 }
 
+/** Format a timestamp as YYYY/MM/DD HH:mm in 24-hour local time. The compact
+ *  form keeps the picker label short while staying unambiguous and sortable. */
+function formatTime(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 function inspectClaudeSession(path: string): ClaudeSession {
   let cwd = "";
   let title = "";
@@ -232,7 +240,7 @@ export default function resumeFromClaude(pi: ExtensionAPI): void {
         candidates = candidates.slice(0, MAX_PICKER_SESSIONS);
         const labels = candidates.map((session) => {
           const title = session.title || session.id.slice(0, 8);
-          return `${title} · ${shortenCwd(session.cwd)} · ${session.id.slice(0, 8)} · ${new Date(session.mtimeMs).toLocaleString()}`;
+          return `${title} · ${shortenCwd(session.cwd)} · ${session.id.slice(0, 8)} · ${formatTime(session.mtimeMs)}`;
         });
         const picked = await ctx.ui.select("Resume Claude Code session", labels);
         if (picked === undefined) return;
