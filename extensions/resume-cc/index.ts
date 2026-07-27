@@ -58,6 +58,17 @@ function textFromContent(content: unknown): string {
     .join("\n");
 }
 
+/** Compact a cwd for display: replace $HOME with ~ and drop intermediate path
+ *  segments, keeping only the first and last components. Mirrors omp's own
+ *  session picker path shortening. */
+function shortenCwd(cwd: string): string {
+  const home = homedir();
+  const rel = cwd.startsWith(home) ? `~${cwd.slice(home.length)}` : cwd;
+  const parts = rel.split("/").filter(Boolean);
+  if (parts.length <= 3) return rel;
+  return `${parts[0]}/…/${parts[parts.length - 1]}`;
+}
+
 function inspectClaudeSession(path: string): ClaudeSession {
   let cwd = "";
   let title = "";
@@ -219,13 +230,13 @@ export default function resumeFromClaude(pi: ExtensionAPI): void {
         selected = candidates[0];
       } else {
         candidates = candidates.slice(0, MAX_PICKER_SESSIONS);
-        const labels = candidates.map((session) => {
-          const age = new Date(session.mtimeMs).toLocaleString();
-          return `${session.id.slice(0, 8)}  ${session.title}  [${session.cwd}]  ${age}`;
-        });
-        const picked = await ctx.ui.select("Resume Claude Code session", labels);
+        const options = candidates.map((session) => ({
+          label: session.title || session.id.slice(0, 8),
+          description: `${shortenCwd(session.cwd)} · ${session.id.slice(0, 8)} · ${new Date(session.mtimeMs).toLocaleString()}`,
+        }));
+        const picked = await ctx.ui.select("Resume Claude Code session", options);
         if (picked === undefined) return;
-        selected = candidates[labels.indexOf(picked)];
+        selected = candidates[options.findIndex((o) => o.label === picked)];
       }
 
       ctx.ui.notify(`Looking up Claude Code session ${selected.id.slice(0, 8)}…`, "info");
