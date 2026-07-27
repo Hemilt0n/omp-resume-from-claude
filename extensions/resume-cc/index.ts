@@ -154,41 +154,10 @@ async function runConverter(
 export default function resumeFromClaude(pi: ExtensionAPI): void {
   const { Type } = pi.typebox;
 
-  pi.on("input", async (event, ctx) => {
-    const match = event.text.match(/^\/resume(?:-cc|\s+cc)(?=\s|$)(.*)$/i);
+  pi.on("input", (event) => {
+    const match = event.text.match(/^\/resume\s+cc(?=\s|$)(.*)$/i);
     if (!match) return;
-
-    const spec = match[1].trim();
-    let candidates = resolveSessionCandidates(spec);
-    if (candidates.length === 0) {
-      ctx.ui.notify(`No Claude Code session matches: ${spec || "(none found)"}`, "error");
-      return { handled: true };
-    }
-
-    let selected: ClaudeSession;
-    if (candidates.length === 1) {
-      selected = candidates[0];
-    } else {
-      candidates = candidates.slice(0, MAX_PICKER_SESSIONS);
-      const labels = candidates.map((session) => {
-        const age = new Date(session.mtimeMs).toLocaleString();
-        return `${session.id.slice(0, 8)}  ${session.title}  [${session.cwd}]  ${age}`;
-      });
-      const picked = await ctx.ui.select("Resume Claude Code session", labels);
-      if (picked === undefined) return { handled: true };
-      selected = candidates[labels.indexOf(picked)];
-    }
-
-    ctx.ui.notify(`Importing Claude Code session ${selected.id.slice(0, 8)}…`, "info");
-    try {
-      const model = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
-      const result = await runConverter(selected.path, { model });
-      ctx.ui.notify(`Imported ${result.records} records; resuming natively…`, "info");
-      return { text: `/resume ${result.session_id}`, images: event.images };
-    } catch (error) {
-      ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
-      return { handled: true };
-    }
+    return { text: `/resume-cc${match[1]}`, images: event.images };
   });
 
   pi.registerTool({
@@ -241,11 +210,37 @@ export default function resumeFromClaude(pi: ExtensionAPI): void {
   });
 
   pi.registerCommand("resume-cc", {
-    description: "Import a Claude Code session and resume it through omp's native /resume flow",
+    description: "Import a Claude Code session and prepare omp's native /resume command",
     handler: async (args, ctx) => {
-      const suffix = args.trim();
-      ctx.ui.setEditorText(`/resume cc${suffix ? ` ${suffix}` : ""}`);
-      ctx.ui.notify("Submit the command to continue through omp's native /resume flow.", "info");
+      let candidates = resolveSessionCandidates(args);
+      if (candidates.length === 0) {
+        ctx.ui.notify(`No Claude Code session matches: ${args.trim() || "(none found)"}`, "error");
+        return;
+      }
+
+      let selected: ClaudeSession;
+      if (candidates.length === 1) {
+        selected = candidates[0];
+      } else {
+        candidates = candidates.slice(0, MAX_PICKER_SESSIONS);
+        const labels = candidates.map((session) => {
+          const age = new Date(session.mtimeMs).toLocaleString();
+          return `${session.id.slice(0, 8)}  ${session.title}  [${session.cwd}]  ${age}`;
+        });
+        const picked = await ctx.ui.select("Resume Claude Code session", labels);
+        if (picked === undefined) return;
+        selected = candidates[labels.indexOf(picked)];
+      }
+
+      ctx.ui.notify(`Importing Claude Code session ${selected.id.slice(0, 8)}…`, "info");
+      try {
+        const model = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
+        const result = await runConverter(selected.path, { model });
+        ctx.ui.setEditorText(`/resume ${result.session_id}`);
+        ctx.ui.notify(`Imported ${result.records} records. Press Enter to resume natively.`, "info");
+      } catch (error) {
+        ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
+      }
     },
   });
 
