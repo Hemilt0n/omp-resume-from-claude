@@ -154,6 +154,12 @@ async function runConverter(
 export default function resumeFromClaude(pi: ExtensionAPI): void {
   const { Type } = pi.typebox;
 
+  pi.on("input", (event) => {
+    const match = event.text.match(/^\/resume\s+cc(?=\s|$)(.*)$/i);
+    if (!match) return;
+    return { text: `/resume-cc${match[1]}`, images: event.images };
+  });
+
   pi.registerTool({
     name: "import_claude_session",
     label: "Import Claude Code Session",
