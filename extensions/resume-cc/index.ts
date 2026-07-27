@@ -25,6 +25,7 @@ interface ImportResult {
   session_id: string;
   records: number;
   cwd: string;
+  reused: boolean;
 }
 
 interface ImportParams {
@@ -189,7 +190,7 @@ export default function resumeFromClaude(pi: ExtensionAPI): void {
           content: [
             {
               type: "text",
-              text: `Imported Claude session ${candidates[0].id} to ${result.path}. Resume with /resume ${result.session_id.slice(0, 8)}.`,
+              text: `${result.reused ? "Reused" : "Imported"} Claude session ${candidates[0].id} at ${result.path}. Resume with /resume ${result.session_id.slice(0, 8)}.`,
             },
           ],
           details: result,
@@ -227,12 +228,17 @@ export default function resumeFromClaude(pi: ExtensionAPI): void {
         selected = candidates[labels.indexOf(picked)];
       }
 
-      ctx.ui.notify(`Importing Claude Code session ${selected.id.slice(0, 8)}…`, "info");
+      ctx.ui.notify(`Looking up Claude Code session ${selected.id.slice(0, 8)}…`, "info");
       try {
         const model = ctx.model ? `${ctx.model.provider}/${ctx.model.id}` : undefined;
         const result = await runConverter(selected.path, { model });
         ctx.ui.setEditorText(`/resume ${result.session_id}`);
-        ctx.ui.notify(`Imported ${result.records} records. Press Enter to resume natively.`, "info");
+        ctx.ui.notify(
+          result.reused
+            ? `Reusing existing import ${result.session_id.slice(0, 8)}. Press Enter to resume natively.`
+            : `Imported ${result.records} records. Press Enter to resume natively.`,
+          "info",
+        );
       } catch (error) {
         ctx.ui.notify(error instanceof Error ? error.message : String(error), "error");
       }

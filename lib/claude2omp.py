@@ -101,6 +101,19 @@ def load_claude_session(path):
     return rows
 
 
+def load_jsonl_prefix(path, max_bytes=256 * 1024):
+    """Read enough leading JSONL records to inspect session metadata."""
+    rows = []
+    with open(path, "r", encoding="utf-8") as fh:
+        preview = fh.read(max_bytes)
+    for line in preview.splitlines():
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return rows
+
+
 def linearize(rows):
     """Walk Claude's parentUuid tree from the last real message back to root,
     return the main branch in chronological order (root first)."""
@@ -174,8 +187,9 @@ def convert(claude_path, cwd=None, title=None, model="workbuddy/glm-5.2",
         if not title:
             title = "Imported from Claude Code"
 
-    # first id is the session uuid; reuse claude's where present for traceability
+    # Preserve source identity so repeated imports can reuse the same omp session.
     src_uuid = os.path.splitext(os.path.basename(claude_path))[0]
+    source_path = os.path.realpath(claude_path)
     session_id = new_uuid()
 
     out = []
@@ -202,7 +216,19 @@ def convert(claude_path, cwd=None, title=None, model="workbuddy/glm-5.2",
         "titleSource": "auto",
     })
 
-    prev = None
+    marker_id = hex8()
+    out.append({
+        "type": "custom",
+        "customType": "claude_code_import",
+        "data": {
+            "sourceSessionId": src_uuid,
+            "sourcePath": source_path,
+        },
+        "id": marker_id,
+        "parentId": None,
+        "timestamp": ts0,
+    })
+    prev = marker_id
 
     # 2) status rows: thinking level, service tier, model
     h = hex8()
@@ -405,6 +431,72 @@ def install_path(cwd, session_id):
     return os.path.join(folder, f"{ts}_{session_id}.jsonl")
 
 
+def _comparable_import(records):
+    """Remove generated/session-specific fields before comparing imports."""
+    comparable = []
+    for record in records:
+        if (record.get("type") == "custom"
+                and record.get("customType") == "claude_code_import"):
+            continue
+        normalized = json.loads(json.dumps(record))
+        normalized.pop("id", None)
+        normalized.pop("parentId", None)
+        if normalized.get("type") == "session":
+            normalized.pop("id", None)
+        if normalized.get("type") == "model_change":
+            normalized.pop("model", None)
+        message = normalized.get("message")
+        if isinstance(message, dict) and message.get("role") == "assistant":
+            message.pop("model", None)
+            message.pop("provider", None)
+        comparable.append(normalized)
+    return comparable
+
+
+def find_existing_import(cwd, claude_path, records):
+    """Find a prior import by marker, with exact legacy-output fallback."""
+    folder = os.path.expanduser(
+        os.path.join("~/.omp/agent/sessions", encode_cwd(cwd)))
+    if not os.path.isdir(folder):
+        return None
+
+    source_id = os.path.splitext(os.path.basename(claude_path))[0]
+    source_path = os.path.realpath(claude_path)
+    expected_legacy = _comparable_import(records)
+    expected_header = next(
+        (row for row in records if row.get("type") == "session"), {})
+    candidates = (
+        os.path.join(folder, name)
+        for name in sorted(os.listdir(folder), reverse=True)
+        if name.endswith(".jsonl")
+    )
+    for candidate in candidates:
+        candidate_records = load_jsonl_prefix(candidate)
+        header = next(
+            (row for row in candidate_records if row.get("type") == "session"),
+            None)
+        marker = next((
+            row for row in candidate_records
+            if row.get("type") == "custom"
+            and row.get("customType") == "claude_code_import"
+        ), None)
+        if marker:
+            data = marker.get("data") or {}
+            marker_path = data.get("sourcePath")
+            same_path = (isinstance(marker_path, str) and marker_path
+                         and os.path.realpath(marker_path) == source_path)
+            if (data.get("sourceSessionId") == source_id or same_path) and header:
+                return candidate, header.get("id")
+            continue
+        if not header or any(
+                header.get(key) != expected_header.get(key)
+                for key in ("timestamp", "cwd", "title")):
+            continue
+        if _comparable_import(load_claude_session(candidate)) == expected_legacy:
+            return candidate, header.get("id")
+    return None
+
+
 def main():
     ap = argparse.ArgumentParser(description="Convert Claude Code session JSONL to omp session JSONL")
     ap.add_argument("session", help="path to Claude session .jsonl")
@@ -428,14 +520,20 @@ def main():
     payload = "\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n"
 
     if args.install:
-        target = install_path(cwd, session_id)
-        with open(target, "w", encoding="utf-8") as fh:
-            fh.write(payload)
+        existing = find_existing_import(cwd, args.session, records)
+        reused = existing is not None
+        if existing:
+            target, session_id = existing
+        else:
+            target = install_path(cwd, session_id)
+            with open(target, "w", encoding="utf-8") as fh:
+                fh.write(payload)
         result = {
             "path": target,
             "session_id": session_id,
             "records": len(records),
             "cwd": cwd,
+            "reused": reused,
         }
         if args.json:
             print(json.dumps(result, ensure_ascii=False))
