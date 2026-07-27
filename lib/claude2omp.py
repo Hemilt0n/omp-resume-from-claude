@@ -214,21 +214,13 @@ def convert(claude_path, cwd=None, title=None, model="workbuddy/glm-5.2",
         "cwd": cwd,
         "title": title,
         "titleSource": "auto",
-    })
-
-    marker_id = hex8()
-    out.append({
-        "type": "custom",
-        "customType": "claude_code_import",
-        "data": {
+        "claudeCodeImport": {
             "sourceSessionId": src_uuid,
             "sourcePath": source_path,
         },
-        "id": marker_id,
-        "parentId": None,
-        "timestamp": ts0,
     })
-    prev = marker_id
+
+    prev = None
 
     # 2) status rows: thinking level, service tier, model
     h = hex8()
@@ -443,6 +435,7 @@ def _comparable_import(records):
         normalized.pop("parentId", None)
         if normalized.get("type") == "session":
             normalized.pop("id", None)
+            normalized.pop("claudeCodeImport", None)
         if normalized.get("type") == "model_change":
             normalized.pop("model", None)
         message = normalized.get("message")
@@ -451,6 +444,29 @@ def _comparable_import(records):
             message.pop("provider", None)
         comparable.append(normalized)
     return comparable
+
+
+def stamp_import_header(path, source_id, source_path):
+    """Add durable source identity to an exact legacy import match."""
+    with open(path, "r", encoding="utf-8") as fh:
+        lines = fh.readlines()
+    for index, line in enumerate(lines):
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if record.get("type") != "session":
+            continue
+        record["claudeCodeImport"] = {
+            "sourceSessionId": source_id,
+            "sourcePath": source_path,
+        }
+        lines[index] = json.dumps(record, ensure_ascii=False) + "\n"
+        temporary = f"{path}.claude-import-{os.getpid()}.tmp"
+        with open(temporary, "w", encoding="utf-8") as fh:
+            fh.writelines(lines)
+        os.replace(temporary, path)
+        return
 
 
 def find_existing_import(cwd, claude_path, records):
@@ -480,12 +496,14 @@ def find_existing_import(cwd, claude_path, records):
             if row.get("type") == "custom"
             and row.get("customType") == "claude_code_import"
         ), None)
-        if marker:
-            data = marker.get("data") or {}
-            marker_path = data.get("sourcePath")
+        identity = header.get("claudeCodeImport") if header else None
+        if not isinstance(identity, dict) and marker:
+            identity = marker.get("data")
+        if isinstance(identity, dict):
+            marker_path = identity.get("sourcePath")
             same_path = (isinstance(marker_path, str) and marker_path
                          and os.path.realpath(marker_path) == source_path)
-            if (data.get("sourceSessionId") == source_id or same_path) and header:
+            if (identity.get("sourceSessionId") == source_id or same_path) and header:
                 return candidate, header.get("id")
             continue
         if not header or any(
@@ -493,6 +511,7 @@ def find_existing_import(cwd, claude_path, records):
                 for key in ("timestamp", "cwd", "title")):
             continue
         if _comparable_import(load_claude_session(candidate)) == expected_legacy:
+            stamp_import_header(candidate, source_id, source_path)
             return candidate, header.get("id")
     return None
 
