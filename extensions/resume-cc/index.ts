@@ -240,4 +240,13 @@ export default function resumeFromClaude(pi: ExtensionAPI): void {
     },
   });
 
+  pi.registerCommand("resume-cc", {
+    description: "Import a Claude Code session and resume it through omp's native /resume flow",
+    handler: async (args, ctx) => {
+      const suffix = args.trim();
+      ctx.ui.setEditorText(`/resume cc${suffix ? ` ${suffix}` : ""}`);
+      ctx.ui.notify("Submit the command to continue through omp's native /resume flow.", "info");
+    },
+  });
+
 }
