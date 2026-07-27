@@ -27,10 +27,10 @@ Claude Code 与 omp 都使用 JSONL 记录会话，但两者的单行 schema 并
 本插件作为 Oh My Pi 扩展分发，依赖 `@oh-my-pi/pi-coding-agent`。Node.js ≥ 20，转换器需要 Python 3。
 
 ```bash
-# 在 omp 项目中安装
-bun add omp-resume-from-claude
+# 在 omp 项目中从 GitHub 直接安装
+bun add Hemilt0n/omp-resume-from-claude
 # 或
-npm install omp-resume-from-claude
+npm install Hemilt0n/omp-resume-from-claude
 ```
 
 在 `package.json` 的 `pi.extensions` 字段中已声明扩展入口：
