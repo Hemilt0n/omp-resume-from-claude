@@ -1,0 +1,36 @@
+{
+  "name": "omp-resume-from-claude",
+  "version": "0.1.0",
+  "description": "Import Claude Code JSONL sessions and resume them natively in Oh My Pi.",
+  "type": "module",
+  "keywords": [
+    "pi",
+    "pi-package",
+    "pi-extension",
+    "omp",
+    "claude-code",
+    "session"
+  ],
+  "files": [
+    "extensions",
+    "lib"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "pi": {
+    "extensions": [
+      "./extensions"
+    ]
+  },
+  "peerDependencies": {
+    "@oh-my-pi/pi-coding-agent": "*"
+  },
+  "devDependencies": {
+    "@oh-my-pi/pi-coding-agent": "^17.0.6",
+    "typescript": "^5.7.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
