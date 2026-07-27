@@ -1,6 +1,6 @@
 # omp-resume-from-claude
 
-> 将 Claude Code 的 JSONL 会话导入 Oh My Pi (omp)，并以原生方式继续对话。
+> 将 Claude Code 的 JSONL 会话导入 [Oh My Pi](https://github.com/can1357/oh-my-pi) (omp)，并以原生方式继续对话。
 
 ## 简介
 
