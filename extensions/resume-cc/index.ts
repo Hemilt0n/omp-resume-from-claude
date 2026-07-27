@@ -230,13 +230,13 @@ export default function resumeFromClaude(pi: ExtensionAPI): void {
         selected = candidates[0];
       } else {
         candidates = candidates.slice(0, MAX_PICKER_SESSIONS);
-        const options = candidates.map((session) => ({
-          label: session.title || session.id.slice(0, 8),
-          description: `${shortenCwd(session.cwd)} · ${session.id.slice(0, 8)} · ${new Date(session.mtimeMs).toLocaleString()}`,
-        }));
-        const picked = await ctx.ui.select("Resume Claude Code session", options);
+        const labels = candidates.map((session) => {
+          const title = session.title || session.id.slice(0, 8);
+          return `${title} · ${shortenCwd(session.cwd)} · ${session.id.slice(0, 8)} · ${new Date(session.mtimeMs).toLocaleString()}`;
+        });
+        const picked = await ctx.ui.select("Resume Claude Code session", labels);
         if (picked === undefined) return;
-        selected = candidates[options.findIndex((o) => o.label === picked)];
+        selected = candidates[labels.indexOf(picked)];
       }
 
       ctx.ui.notify(`Looking up Claude Code session ${selected.id.slice(0, 8)}…`, "info");
